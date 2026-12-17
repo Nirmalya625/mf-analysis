@@ -45,8 +45,17 @@ def fetch_nav(code: int, retries: int = 3, timeout: int = 30) -> tuple[dict, pd.
     return meta, df
 
 
+def master_names() -> dict[int, str]:
+    """amfi_code -> scheme_name from 01_fund_master.csv (if present), for sanity checks."""
+    for f in RAW_DIR.glob("*fund_master*.csv"):
+        m = pd.read_csv(f)
+        return dict(zip(m["amfi_code"].astype(int), m["scheme_name"]))
+    return {}
+
+
 def main() -> None:
     RAW_DIR.mkdir(parents=True, exist_ok=True)
+    names = master_names()
     frames = []
     for code, label in SCHEMES.items():
         try:
@@ -54,6 +63,8 @@ def main() -> None:
         except Exception as e:  # keep going on single-scheme failure
             print(f"[FAIL] {code} {label}: {e}")
             continue
+        if code in names and names[code].split(" - ")[0].split()[0].lower() not in df["scheme_name"].iloc[0].lower():
+            print(f"[WARN] {code}: master says '{names[code]}' but API says '{df['scheme_name'].iloc[0]}'")
         out = RAW_DIR / f"nav_{code}.csv"
         df.to_csv(out, index=False)
         frames.append(df)
